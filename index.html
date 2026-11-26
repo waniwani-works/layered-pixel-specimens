@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>積層ピクセル標本棚 ｜ Layered Pixel Specimen Collection</title>
+<meta name="description" content="積層ピクセル（スプライトスタッキング）方式で造形したキャラクター標本のコレクション。各標本はブラウザ内でその場で生成される。">
+<style>
+  :root{
+    --bg:#131218; --panel:#1e1d24; --panel2:#23222b; --line:#35323f; --line2:#45424f;
+    --ink:#e6e2d8; --ink-dim:#a49f92; --ink-faint:#6f6a5e;
+    --gold:#d9a441; --gold-bright:#e8c96a; --gold-dim:rgba(217,164,65,.35);
+    --serif:"Hiragino Mincho ProN","Hiragino Mincho Pro","YuMincho","Yu Mincho","MS PMincho",serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",sans-serif;
+    -webkit-user-select:none;user-select:none;}
+  body{background:
+    radial-gradient(1200px 500px at 50% -80px, rgba(84,78,105,.20), rgba(0,0,0,0) 60%),
+    var(--bg);}
+  .wrap{max-width:1080px;margin:0 auto;padding:34px 18px 40px;}
+  /* ===== ヘッダー ===== */
+  header{text-align:center;margin-bottom:26px;}
+  .overline{font-size:11px;letter-spacing:.42em;color:var(--gold);margin:0 0 10px;text-indent:.42em;}
+  h1{font-family:var(--serif);font-weight:600;font-size:clamp(26px,4.6vw,38px);letter-spacing:.14em;margin:0;color:#f2efe6;}
+  .rule{display:flex;align-items:center;gap:10px;max-width:420px;margin:16px auto 12px;}
+  .rule::before,.rule::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--gold-dim));}
+  .rule::after{background:linear-gradient(90deg,var(--gold-dim),transparent);}
+  .rule i{width:7px;height:7px;background:var(--gold);transform:rotate(45deg);display:block;}
+  .tagline{font-size:12.5px;color:var(--ink-dim);letter-spacing:.08em;margin:0;line-height:1.9;}
+  /* ===== メイン（舞台＋銘板） ===== */
+  .main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:stretch;}
+  @media (max-width:860px){.main{grid-template-columns:1fr;}}
+  .stagebox{position:relative;background:#1a1921;border:1px solid var(--line);border-radius:10px;padding:14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.04);}
+  .stagebox::before,.stagebox::after{content:"";position:absolute;width:14px;height:14px;border-color:var(--gold-dim);border-style:solid;pointer-events:none;}
+  .stagebox::before{top:6px;left:6px;border-width:1px 0 0 1px;}
+  .stagebox::after{bottom:6px;right:6px;border-width:0 1px 1px 0;}
+  canvas#view{display:block;width:100%;height:auto;image-rendering:pixelated;border-radius:4px;touch-action:none;cursor:grab;background:#2e2c36;}
+  canvas#view:active{cursor:grabbing;}
+  .stagefoot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:11.5px;color:var(--ink-faint);letter-spacing:.06em;}
+  #angle{color:var(--gold-bright);font-variant-numeric:tabular-nums;}
+  /* ===== ローディングの帳 ===== */
+  .veil{position:absolute;inset:14px;border-radius:4px;background:rgba(19,18,24,.88);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;
+    opacity:0;visibility:hidden;transition:opacity .45s ease, visibility .45s;}
+  .veil.on{opacity:1;visibility:visible;}
+  .veil .vno{font-size:11px;letter-spacing:.4em;color:var(--gold);text-indent:.4em;}
+  .veil .vname{font-family:var(--serif);font-size:26px;letter-spacing:.12em;color:#f2efe6;}
+  .veil .vphase{font-size:12px;color:var(--ink-dim);letter-spacing:.1em;min-height:1.6em;}
+  .veil .track{width:min(300px,70%);height:2px;background:#35323f;border-radius:2px;overflow:hidden;margin-top:6px;}
+  .veil .bar{height:100%;width:0%;background:linear-gradient(90deg,var(--gold),var(--gold-bright));transition:width .25s ease;}
+  .veil .vpct{font-size:11px;color:var(--ink-faint);font-variant-numeric:tabular-nums;letter-spacing:.15em;}
+  /* ===== 銘板 ===== */
+  .plate{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 20px 16px;
+    box-shadow:0 18px 50px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);display:flex;flex-direction:column;}
+  .plate .pno{font-size:11px;letter-spacing:.38em;color:var(--gold);margin:0 0 8px;}
+  .plate h2{font-family:var(--serif);font-weight:600;font-size:25px;letter-spacing:.08em;margin:0;color:#f2efe6;}
+  .plate .pen{font-size:10.5px;letter-spacing:.3em;color:var(--ink-faint);margin:6px 0 0;}
+  .plate hr{border:none;border-top:1px solid var(--line);margin:16px 0;}
+  .spec{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:12.5px;margin:0;}
+  .spec dt{color:var(--ink-faint);letter-spacing:.12em;}
+  .spec dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);}
+  .plate .desc{font-size:12.5px;line-height:1.95;color:var(--ink-dim);margin:14px 0 0;flex:1;}
+  .ctl-label{font-size:10.5px;letter-spacing:.3em;color:var(--ink-faint);margin:16px 0 8px;}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;}
+  button{background:var(--panel2);color:var(--ink);border:1px solid var(--line2);border-radius:4px;
+    padding:7px 14px;font-size:12.5px;letter-spacing:.08em;cursor:pointer;transition:border-color .2s,color .2s,background .2s;font-family:inherit;}
+  button:hover{border-color:var(--gold-dim);color:#fff;}
+  button.on{border-color:var(--gold);color:var(--gold-bright);}
+  button:disabled{opacity:.38;cursor:default;}
+  button:disabled:hover{border-color:var(--line2);color:var(--ink);}
+  #animStat{font-size:11.5px;color:var(--ink-dim);min-height:1.5em;display:block;margin-top:8px;letter-spacing:.06em;}
+  /* ===== 標本カード ===== */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px;}
+  @media (max-width:700px){.cards{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px;cursor:pointer;text-align:left;
+    transition:border-color .25s, transform .25s, background .25s;position:relative;width:100%;}
+  .card:hover{border-color:var(--gold-dim);transform:translateY(-2px);}
+  .card.on{border-color:var(--gold);background:#242230;}
+  .card .cno{font-size:10.5px;letter-spacing:.34em;color:var(--gold);display:block;margin-bottom:7px;}
+  .card .cname{font-family:var(--serif);font-size:18px;letter-spacing:.08em;color:#f2efe6;display:block;}
+  .card .cmeta{font-size:11.5px;color:var(--ink-faint);margin-top:7px;display:block;letter-spacing:.05em;}
+  .card .cstate{position:absolute;top:16px;right:16px;font-size:10px;letter-spacing:.2em;color:var(--ink-faint);}
+  .card.on .cstate{color:var(--gold-bright);}
+  footer{margin-top:30px;text-align:center;font-size:11.5px;color:var(--ink-faint);line-height:2;letter-spacing:.06em;}
+  footer b{color:var(--ink-dim);font-weight:600;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="overline">LAYERED PIXEL SPECIMEN COLLECTION</p>
+    <h1>積層ピクセル標本棚</h1>
+    <div class="rule"><i></i></div>
+    <p class="tagline">設計図から彫り上げた、積層ピクセルの標本たち。<br>標本を選ぶと、その場で生成されて円盤に現れます。</p>
+  </header>
+
+  <div class="main">
+    <div class="stagebox">
+      <canvas id="view" width="384" height="300"></canvas>
+      <div class="veil" id="veil">
+        <div class="vno" id="veilNo">SPECIMEN No.2</div>
+        <div class="vname" id="veilName">—</div>
+        <div class="vphase" id="veilPhase">標本を取り出しています</div>
+        <div class="track"><div class="bar" id="veilBar"></div></div>
+        <div class="vpct" id="veilPct">0%</div>
+      </div>
+      <div class="stagefoot">
+        <span>ドラッグで回転 ／ 上下で見下ろし角</span>
+        <span>方位 <span id="angle">0°</span></span>
+      </div>
+    </div>
+
+    <aside class="plate">
+      <p class="pno" id="plateNo">SPECIMEN No.2</p>
+      <h2 id="plateName">—</h2>
+      <p class="pen" id="plateEn">—</p>
+      <hr>
+      <dl class="spec">
+        <dt>層数</dt><dd id="specLayers">—</dd>
+        <dt>ボクセル</dt><dd id="specVoxels">—</dd>
+        <dt>格子</dt><dd id="specGrid">—</dd>
+        <dt>動作</dt><dd id="specMotion">—</dd>
+      </dl>
+      <p class="desc" id="plateDesc">標本を選んでください。</p>
+      <p class="ctl-label">動作</p>
+      <div class="btnrow" id="animCtl">
+        <button data-anim="none" class="on">静止</button><button data-anim="idle">待機</button><button data-anim="walk">歩行</button>
+      </div>
+      <span id="animStat"></span>
+      <p class="ctl-label">視点</p>
+      <div class="btnrow">
+        <button data-angle="0">正面</button><button data-angle="90">側面</button><button data-angle="180">背面</button>
+        <button id="spinBtn" class="on">自動回転</button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="cards" id="cards">
+    <button class="card" data-specimen="zombie">
+      <span class="cno">SPECIMEN No.1</span>
+      <span class="cname">縫い目ゾンビっ子</span>
+      <span class="cmeta">120 層 ／ 静止標本</span>
+      <span class="cstate">未表示</span>
+    </button>
+    <button class="card" data-specimen="orc">
+      <span class="cno">SPECIMEN No.2</span>
+      <span class="cname">オーク</span>
+      <span class="cmeta">120 層 ／ 歩行・待機</span>
+      <span class="cstate">未表示</span>
+    </button>
+    <button class="card" data-specimen="himari">
+      <span class="cno">SPECIMEN No.3</span>
+      <span class="cname">冥鳴ひまり</span>
+      <span class="cmeta">160 層 ／ 歩行・待機</span>
+      <span class="cstate">未表示</span>
+    </button>
+  </div>
+
+  <footer>
+    積層ピクセル（スプライトスタッキング）方式：キャラクターを水平な断面の集まりとして造形し、<br>
+    列ごとに描くことで立体に見せています。各標本は設計図の数値から<b>ブラウザ内で生成</b>されます（画像ではありません）。<br>
+    標本棚 一号館
+  </footer>
+</div>
+
+<script id="shelf-main">
+'use strict';
+/* ================= 標本マニフェスト ================= */
+const SPECIMENS = {
+  zombie: { no: 1, name: '縫い目ゾンビっ子', en: 'THE STITCHED ZOMBIE', layers: 120, motion: '静止標本',
+    desc: '棚の最初の標本。デザインシートを起こし、比率と色を数値化して彫り上げた。縫い目の走る顔と、破れた服の裾が意匠の核。',
+    files: ['js/zombie3-model.js'],
+    buildStatic: () => buildZombie3(120), anim: false },
+  orc: { no: 2, name: 'オーク', en: 'THE ORC WARLORD', layers: 120, motion: '歩行 ・ 待機',
+    desc: '蛮族の王。Neon が描いた素材マスターを表面へ投影する「質感投影」と関節リグを備え、この棚の技術の到達点を示す標本。歩行と待機の二つの所作を持つ。',
+    files: ['js/orc-model.js', 'js/orc-tex-model.js', 'js/masters-data.js'],
+    buildStatic: () => buildOrcTex(), anim: true,
+    buildFrame: (kind, i, poses) => projectTexModel(buildOrc(120, poses[i])),
+    poses: kind => animPoses(kind) },
+  himari: { no: 3, name: '冥鳴ひまり', en: 'MEIMEI HIMARI', layers: 160, motion: '歩行 ・ 待機',
+    desc: 'ゴシックドレスの少女。公式の三面図から作り直した最新の標本で、棚の標準はこの 160 層に引き上げられた。不気味の谷の中腹で、案外かわいい。',
+    files: ['js/himari-model.js'],
+    buildStatic: () => buildHimari(160), anim: true,
+    buildFrame: (kind, i, poses) => buildHimari(160, poses[i]),
+    poses: kind => himariPoses(kind) },
+};
+const ANIM_FPS = { idle: 8, walk: 14 };
+function animPoses(kind) {
+  const out = [];
+  for (let i = 0; i < 16; i++) {
+    const p = i / 16 * Math.PI * 2, s = Math.sin(p);
+    out.push(kind === 'walk'
+      ? { legL: 0.45 * s, legR: -0.45 * s, armL: -0.38 * s, armR: 0.38 * s, headPitch: 0.04 * Math.sin(2 * p) }
+      : { legL: 0, legR: 0, armL: 0.03 * s, armR: 0.03 * Math.sin(p + 0.6), headPitch: 0.025 * Math.sin(p + 1.2) });
+  }
+  return out;
+}
+function himariPoses(kind) {
+  const out = [];
+  for (let i = 0; i < 16; i++) {
+    const t = i / 16, p = t * Math.PI * 2;
+    out.push(kind === 'walk'
+      ? HIMARI_LIB.walkPose(t)
+      : { bob: 0.18 * Math.sin(2 * p), headRoll: 0.03 * Math.sin(p), headPitch: 0.02 * Math.sin(p + 1), skirt: { x: 0.5 * Math.sin(p), z: 0.3 * Math.cos(p) } });
+  }
+  return out;
+}
+
+/* ================= 描画エンジン（標本ラボから移植） ================= */
+let MODEL = null, nx = 0, ny = 0, nz = 0, palette = null;
+let COLUMNS = [], SHADED32 = null, BASE_SHADED32 = null, GROUND = { R: 20, cx: 0, cy: 0 }, S = 1;
+function makeColumns(M) {
+  const { nx: mx, ny: my, nz: mz, data: md } = M;
+  const mat = (x, y, z) => md[z * mx * my + y * mx + x];
+  const cols = [];
+  const HMAP = new Int16Array(mx * my).fill(-1);
+  for (let y = 0; y < my; y++) for (let x = 0; x < mx; x++) {
+    const cells = [];
+    for (let z = 0; z < mz; z++) { const c = mat(x, y, z); if (c) cells.push([z, c]); }
+    if (cells.length) { cols.push({ x: x - (mx - 1) / 2, y: y - (my - 1) / 2, cells, top: cells[cells.length - 1], gx: 0, gy: 0 }); HMAP[y * mx + x] = cells[cells.length - 1][0]; }
+  }
+  const HB = new Float32Array(mx * my);
+  for (let y = 0; y < my; y++) for (let x = 0; x < mx; x++) {
+    let sum = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= mx || yy >= my) continue;
+      const h = HMAP[yy * mx + xx]; if (h < 0) continue;
+      sum += h; n++;
+    }
+    HB[y * mx + x] = n ? sum / n : -1;
+  }
+  for (const c of cols) {
+    const ix = Math.round(c.x + (mx - 1) / 2), iy = Math.round(c.y + (my - 1) / 2), own = HB[iy * mx + ix];
+    const hx = (xx) => (xx < 0 || xx >= mx || HB[iy * mx + xx] < 0 ? own - 6 : HB[iy * mx + xx]);
+    const hy = (yy) => (yy < 0 || yy >= my || HB[yy * mx + ix] < 0 ? own - 6 : HB[yy * mx + ix]);
+    c.gx = Math.max(-18, Math.min(18, hx(ix - 1) - hx(ix + 1)));
+    c.gy = Math.max(-18, Math.min(18, hy(iy - 1) - hy(iy + 1)));
+    c.own = c.top[0];
+  }
+  return cols;
+}
+function shaded32For(pal) {
+  return pal.map(p => {
+    const r = p ? parseInt(p.slice(1, 3), 16) : 0, g = p ? parseInt(p.slice(3, 5), 16) : 0, b = p ? parseInt(p.slice(5, 7), 16) : 0;
+    return Array.from({ length: 17 }, (_, i) => {
+      const f = 0.55 + (i / 16) * 0.6;
+      const rr = Math.min(255, Math.round(r * f)), gg = Math.min(255, Math.round(g * f)), bb = Math.min(255, Math.round(b * f));
+      return (255 << 24) | (bb << 16) | (gg << 8) | rr;
+    });
+  });
+}
+function computeStage() {
+  S = Math.min(4, 198 / (nz * 1.02), 330 / (nx + ny));
+  const pts = COLUMNS.filter(c => c.cells[0][0] === 0);
+  let R = 10, sx = 0, sy = 0;
+  for (const c of pts) { R = Math.max(R, Math.hypot(c.x, c.y)); sx += c.x; sy += c.y; }
+  GROUND = { R: R + 4, cx: pts.length ? sx / pts.length : 0, cy: pts.length ? sy / pts.length : 0 };
+}
+const shadeIdx = f => Math.max(0, Math.min(16, Math.round((f - 0.55) / 0.6 * 16)));
+const LIGHT = [-0.413, 0.688, 0.596];
+const cv = document.getElementById('view'), ctx = cv.getContext('2d');
+const voxCv = document.createElement('canvas'); voxCv.width = 384; voxCv.height = 300;
+const voxCtx = voxCv.getContext('2d');
+const voxImg = voxCtx.createImageData(384, 300);
+const voxBuf = new Uint32Array(voxImg.data.buffer);
+ctx.imageSmoothingEnabled = false;
+const CX = 192, GY = 216;
+let REVEAL = 1; // 0→1 で標本が円盤に姿を現す
+function draw(yawDeg, tilt) {
+  const yaw = yawDeg * Math.PI / 180, cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 300);
+  bgGrad.addColorStop(0, '#34313d'); bgGrad.addColorStop(1, '#282631');
+  ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, 384, 300);
+  const spot = ctx.createRadialGradient(CX, GY - 96, 10, CX, GY - 96, 200);
+  spot.addColorStop(0, 'rgba(255,244,214,0.13)'); spot.addColorStop(1, 'rgba(255,244,214,0)');
+  ctx.fillStyle = spot; ctx.fillRect(0, 0, 384, 300);
+  if (!MODEL) return;
+  const discRx = GROUND.R * S, discRy = GROUND.R * S * tilt;
+  for (let i = 3; i >= 1; i--) {
+    ctx.fillStyle = 'rgba(6,5,10,0.10)';
+    ctx.beginPath(); ctx.ellipse(CX + i * 0.6, GY + 7 + i * 0.8, discRx + i * 2.2, discRy + i * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#201e27';
+  for (let i = 5; i >= 0; i--) { ctx.beginPath(); ctx.ellipse(CX, GY + i, discRx, discRy, 0, 0, Math.PI * 2); ctx.fill(); }
+  const discGrad = ctx.createLinearGradient(CX - discRx, GY - discRy, CX + discRx, GY + discRy);
+  discGrad.addColorStop(0, '#5c5967'); discGrad.addColorStop(0.5, '#43414e'); discGrad.addColorStop(1, '#37353f');
+  ctx.fillStyle = discGrad;
+  ctx.beginPath(); ctx.ellipse(CX, GY, discRx, discRy, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(235,230,215,0.28)';
+  ctx.beginPath(); ctx.ellipse(CX, GY, Math.max(0.5, discRx - 0.7), Math.max(0.5, discRy - 0.7), 0, 0, Math.PI * 2); ctx.stroke();
+  const srx = GROUND.cx * cos - GROUND.cy * sin, sry = GROUND.cx * sin + GROUND.cy * cos;
+  ctx.fillStyle = 'rgba(8,6,12,0.45)';
+  ctx.beginPath(); ctx.ellipse(CX + srx * S, GY + sry * S * tilt, discRx * 0.72, Math.max(4, discRy * 0.72), 0, 0, Math.PI * 2); ctx.fill();
+  const stepZ = S * (1.02 - tilt * 0.25);
+  const cols = COLUMNS.map(c => {
+    const rx = c.x * cos - c.y * sin;
+    const ry = c.x * sin + c.y * cos;
+    const ngx = c.gx * cos - c.gy * sin, ngy = c.gx * sin + c.gy * cos;
+    const nl = Math.hypot(ngx * 0.4, ngy * 0.4, 2) || 1;
+    const diffTop = Math.max(0, (ngx * 0.4 * LIGHT[0] + ngy * 0.4 * LIGHT[1] + 2 * LIGHT[2]) / nl);
+    const rl = Math.hypot(rx, ry) || 1;
+    const facing = (rx / rl) * -0.45 + (ry / rl) * 0.75;
+    return { rx, ry, cells: c.cells, top: c.top, own: c.own, shadeTop: 0.72 + 0.42 * diffTop, shadeSide: 0.76 + 0.26 * (0.5 + 0.5 * facing) };
+  }).sort((a, b) => a.ry - b.ry);
+  const ryMin = cols.length ? cols[0].ry : 0, ryMax = cols.length ? cols[cols.length - 1].ry : 1;
+  voxBuf.fill(0);
+  const wpx = Math.ceil(S), hpx = Math.ceil(stepZ) + 1;
+  for (const c of cols) {
+    const sx = Math.round(CX + c.rx * S - S / 2);
+    const baseY = GY + c.ry * S * tilt;
+    const depthF = 1 - 0.10 * ((c.ry - ryMin) / Math.max(1, ryMax - ryMin));
+    const xa = Math.max(0, sx), xb = Math.min(384, sx + wpx);
+    if (xa >= xb) continue;
+    for (const [z, col] of c.cells) {
+      const isTop = z === c.top[0];
+      const f = isTop ? c.shadeTop * depthF : c.shadeSide * depthF * (0.90 + 0.10 * (z / Math.max(1, c.own)));
+      const cc = SHADED32[col][shadeIdx(f)];
+      const y0 = Math.round(baseY - (z + 1) * stepZ);
+      const ya = Math.max(0, y0), yb = Math.min(300, y0 + hpx);
+      for (let yy = ya; yy < yb; yy++) { const row = yy * 384; for (let xx = xa; xx < xb; xx++) voxBuf[row + xx] = cc; }
+    }
+  }
+  voxCtx.putImageData(voxImg, 0, 0);
+  if (REVEAL >= 1) { ctx.drawImage(voxCv, 0, 0); return; }
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, REVEAL));
+  ctx.translate(0, (1 - REVEAL) * 26);
+  ctx.drawImage(voxCv, 0, 0);
+  ctx.restore();
+}
+
+/* ================= 質感投影（オーク用・ラボから移植） ================= */
+const TEX_MAT = {};
+[
+  [[22, 21, 25, 23, 24], 'hair'],
+  [[1, 4, 5, 6, 2, 15, 17], 'skin'],
+  [[26, 31, 27, 28, 30, 29, 16], 'fur'],
+  [[38, 53, 40, 41, 36, 39, 37, 56, 55, 54, 32], 'leather'],
+  [[48, 51, 49, 52, 50, 7, 8, 9, 10], 'steel'],
+  [[46, 47, 43, 44, 45, 20, 42], 'steel'],
+  [[33, 34, 35, 18, 19], 'bone'],
+].forEach(([idxs, name]) => idxs.forEach(i => { TEX_MAT[i] = name; }));
+const TEX_CFG = { fur: [13, 0.62, 0.30], hair: [15, 0.60, 0.30], skin: [10, 0.30, 0.16],
+                  steel: [9, 0.52, 0.26], leather: [11, 0.48, 0.24], bone: [8, 0.40, 0.20] };
+let TEX_MASTERS = null;
+function texMasters() {
+  if (TEX_MASTERS) return TEX_MASTERS;
+  TEX_MASTERS = {};
+  for (const name of Object.keys(TEX_CFG)) {
+    const bin = atob(TEX_MASTERS_B64[name]);
+    const rgb = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) rgb[i] = bin.charCodeAt(i);
+    const lum = new Float32Array(256 * 256);
+    let sum = 0;
+    for (let i = 0; i < 256 * 256; i++) {
+      const l = (0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]) / 255;
+      lum[i] = l; sum += l;
+    }
+    TEX_MASTERS[name] = { rgb, lum, lmean: sum / (256 * 256) };
+  }
+  return TEX_MASTERS;
+}
+function q6(c) {
+  const v = Math.min(255, Math.max(0, c)) / 6;
+  let q = Math.round(v);
+  if (Math.abs(v - Math.floor(v) - 0.5) < 1e-9 && q % 2 === 1) q -= 1;
+  return Math.min(255, q * 6);
+}
+function projectTexModel(M) {
+  const masters = texMasters();
+  const { nx: X, ny: Y, nz: Z, data: D } = M;
+  const pal = M.palette.slice();
+  const palRGB = pal.map(p => p ? [parseInt(p.slice(1, 3), 16), parseInt(p.slice(3, 5), 16), parseInt(p.slice(5, 7), 16)] : [0, 0, 0]);
+  const out = Uint16Array.from(D);
+  const c2i = new Map();
+  const at3 = (x, y, z) => D[z * X * Y + y * X + x];
+  for (let z = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) {
+    const idx = at3(x, y, z);
+    if (!idx) continue;
+    const mat = TEX_MAT[idx];
+    if (!mat) continue;
+    let surf;
+    if (z === 0 || z === Z - 1) surf = true;
+    else if (x === 0 || y === 0 || x === X - 1 || y === Y - 1) surf = false;
+    else surf = !at3(x, y, z - 1) || !at3(x, y, z + 1) || !at3(x, y - 1, z) || !at3(x, y + 1, z) || !at3(x - 1, y, z) || !at3(x + 1, y, z);
+    if (!surf) continue;
+    const [tile, amp, blend] = TEX_CFG[mat];
+    const ms = masters[mat];
+    const u = Math.floor(((x + 0.6 * y) % tile) / tile * 255);
+    const v = Math.floor((z % tile) / tile * 255);
+    const mi = v * 256 + u;
+    const L = ms.lum[mi];
+    let f = 1 + amp * (L - ms.lmean) / Math.max(ms.lmean, 0.2);
+    f = Math.min(1.55, Math.max(0.5, f));
+    const o = palRGB[idx];
+    const r = q6(o[0] * f * (1 - blend) + ms.rgb[mi * 3] * blend);
+    const g = q6(o[1] * f * (1 - blend) + ms.rgb[mi * 3 + 1] * blend);
+    const b = q6(o[2] * f * (1 - blend) + ms.rgb[mi * 3 + 2] * blend);
+    const key = '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
+    let ni = c2i.get(key);
+    if (ni === undefined) { pal.push(key); palRGB.push([r, g, b]); ni = pal.length - 1; c2i.set(key, ni); }
+    out[z * X * Y + y * X + x] = ni;
+  }
+  return { name: M.name, nx: X, ny: Y, nz: Z, palette: pal, data: out, voxelCount: M.voxelCount };
+}
+
+/* ================= 収蔵（選択時ロード）と表示 ================= */
+const $ = id => document.getElementById(id);
+const veil = $('veil'), veilBar = $('veilBar'), veilPct = $('veilPct'), veilPhase = $('veilPhase');
+const animStat = $('animStat');
+const INLINED = typeof buildZombie3 === 'function' && typeof buildOrc === 'function' && typeof buildHimari === 'function';
+const LOADED_FILES = new Set();
+const CACHE = {};
+let CURRENT_ID = null, loading = false, loadToken = 0;
+const ANIM = { mode: 'none', idx: 0, acc: 0, building: null };
+const ST = { yaw: 20, tilt: 0.55, dragging: false, lastX: 0, lastY: 0, idle: 0, targetYaw: null, spin: true };
+let revealStart = null;
+const tick = () => new Promise(r => setTimeout(r, 10));
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('load failed: ' + src));
+    document.head.appendChild(s);
+  });
+}
+function setVeil(pct, phase) {
+  veilBar.style.width = pct + '%';
+  veilPct.textContent = Math.round(pct) + '%';
+  if (phase) veilPhase.textContent = phase;
+}
+async function buildFrameSet(id, kind, onProgress) {
+  const sp = SPECIMENS[id], poses = sp.poses(kind), frames = [];
+  for (let i = 0; i < poses.length; i++) {
+    const pm = sp.buildFrame(kind, i, poses);
+    frames.push({ cols: makeColumns(pm), shaded32: shaded32For(pm.palette) });
+    if (onProgress) onProgress(i + 1, poses.length);
+    await tick();
+  }
+  return frames;
+}
+function activate(id) {
+  const sp = SPECIMENS[id], c = CACHE[id];
+  CURRENT_ID = id;
+  MODEL = c.model;
+  ({ nx, ny, nz, palette } = MODEL);
+  COLUMNS = c.cols; SHADED32 = c.shaded; BASE_SHADED32 = c.shaded;
+  computeStage();
+  ANIM.mode = 'none'; ANIM.idx = 0; ANIM.acc = 0; ANIM.building = null;
+  $('plateNo').textContent = 'SPECIMEN No.' + sp.no;
+  $('plateName').textContent = sp.name;
+  $('plateEn').textContent = sp.en;
+  $('specLayers').textContent = sp.layers + ' 層';
+  $('specVoxels').textContent = MODEL.voxelCount.toLocaleString() + ' 個';
+  $('specGrid').textContent = nx + ' × ' + ny + ' × ' + nz;
+  $('specMotion').textContent = sp.motion;
+  $('plateDesc').textContent = sp.desc;
+  document.title = sp.name + ' ｜ 積層ピクセル標本棚';
+  animStat.textContent = '';
+  document.querySelectorAll('#animCtl [data-anim]').forEach(b => {
+    b.classList.toggle('on', b.dataset.anim === 'none');
+    b.disabled = !sp.anim && b.dataset.anim !== 'none';
+  });
+  document.querySelectorAll('[data-specimen]').forEach(card => {
+    const cid = card.dataset.specimen;
+    card.classList.toggle('on', cid === id);
+    card.querySelector('.cstate').textContent = cid === id ? '表示中' : (CACHE[cid] ? '収蔵済' : '未表示');
+  });
+  REVEAL = 0; revealStart = performance.now();
+}
+async function selectSpecimen(id, opts = {}) {
+  if (loading || id === CURRENT_ID) return;
+  const sp = SPECIMENS[id], my = ++loadToken;
+  if (CACHE[id]) { activate(id); draw(ST.yaw, ST.tilt); return; }
+  loading = true;
+  $('veilNo').textContent = 'SPECIMEN No.' + sp.no;
+  $('veilName').textContent = sp.name;
+  setVeil(0, '標本を取り出しています');
+  veil.classList.add('on');
+  try {
+    if (!INLINED) {
+      const files = sp.files.filter(f => !LOADED_FILES.has(f));
+      for (let i = 0; i < files.length; i++) {
+        await loadScript(files[i]); LOADED_FILES.add(files[i]);
+        if (my !== loadToken) return;
+        setVeil(15 * (i + 1) / Math.max(1, files.length), '標本データを読込中');
+      }
+    }
+    setVeil(20, '設計図から造形を生成中');
+    await tick(); await tick();
+    const model = sp.buildStatic();
+    if (my !== loadToken) return;
+    setVeil(42, '表面の陰影を計算中');
+    await tick();
+    const cols = makeColumns(model), shaded = shaded32For(model.palette);
+    CACHE[id] = { model, cols, shaded, sets: {} };
+    if (sp.anim) {
+      CACHE[id].sets.walk = await buildFrameSet(id, 'walk', (n, total) => {
+        if (my === loadToken) setVeil(50 + 50 * n / total, '歩行の所作を生成中 ' + n + ' / ' + total);
+      });
+      if (my !== loadToken) return;
+    } else {
+      setVeil(100, '収蔵完了');
+      await tick();
+    }
+    veil.classList.remove('on');
+    loading = false;
+    activate(id);
+    if (opts.autoWalk && sp.anim && CACHE[id].sets.walk) {
+      ANIM.mode = 'walk'; ANIM.idx = 0; ANIM.acc = 0;
+      document.querySelectorAll('#animCtl [data-anim]').forEach(x =>
+        x.classList.toggle('on', x.dataset.anim === 'walk'));
+    }
+    draw(ST.yaw, ST.tilt);
+  } catch (e) {
+    loading = false;
+    veil.classList.remove('on');
+    animStat.textContent = '読み込みに失敗しました：' + e.message;
+  }
+}
+/* 動作ボタン（待機は初回だけ裏で生成する） */
+document.querySelectorAll('#animCtl [data-anim]').forEach(b => b.addEventListener('click', async () => {
+  const kind = b.dataset.anim;
+  if (!CURRENT_ID || loading) return;
+  const sp = SPECIMENS[CURRENT_ID], c = CACHE[CURRENT_ID];
+  document.querySelectorAll('#animCtl [data-anim]').forEach(x => x.classList.toggle('on', x === b));
+  if (kind === 'none') { ANIM.mode = 'none'; COLUMNS = c.cols; SHADED32 = c.shaded; animStat.textContent = ''; return; }
+  if (!sp.anim) return;
+  if (c.sets[kind]) { ANIM.mode = kind; ANIM.idx = 0; ANIM.acc = 0; animStat.textContent = ''; return; }
+  if (ANIM.building) return;
+  ANIM.building = kind;
+  animStat.textContent = '所作を生成中 0/16';
+  const frames = await buildFrameSet(CURRENT_ID, kind, n => { animStat.textContent = '所作を生成中 ' + n + '/16'; });
+  c.sets[kind] = frames; ANIM.building = null;
+  ANIM.mode = kind; ANIM.idx = 0; ANIM.acc = 0; animStat.textContent = '';
+}));
+document.querySelectorAll('[data-specimen]').forEach(card =>
+  card.addEventListener('click', () => selectSpecimen(card.dataset.specimen)));
+document.querySelectorAll('[data-angle]').forEach(b => b.addEventListener('click', () => {
+  const t = +b.dataset.angle, cur = ((ST.yaw % 360) + 360) % 360;
+  const diff = ((t - cur + 540) % 360) - 180;
+  ST.targetYaw = ST.yaw + diff; ST.idle = 0;
+}));
+$('spinBtn').addEventListener('click', () => {
+  ST.spin = !ST.spin;
+  $('spinBtn').classList.toggle('on', ST.spin);
+});
+/* 入力（ラボと同じ手触り：慣性なし） */
+function toInternal(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * 384 / r.width, y: (e.clientY - r.top) * 300 / r.height }; }
+cv.addEventListener('pointerdown', e => { ST.dragging = true; ST.idle = 0; ST.targetYaw = null; const p = toInternal(e); ST.lastX = p.x; ST.lastY = p.y; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!ST.dragging) return;
+  const p = toInternal(e), dx = p.x - ST.lastX, dy = p.y - ST.lastY;
+  ST.lastX = p.x; ST.lastY = p.y;
+  ST.yaw -= dx * 0.6;
+  ST.tilt = Math.max(0, Math.min(0.6, ST.tilt - dy * 0.0025));
+  draw(ST.yaw, ST.tilt);
+});
+const endDrag = () => { ST.dragging = false; };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+/* メインループ */
+const angleEl = $('angle');
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (revealStart !== null) {
+    REVEAL = Math.min(1, (now - revealStart) / 750);
+    if (REVEAL >= 1) revealStart = null;
+  }
+  if (CURRENT_ID && ANIM.mode !== 'none') {
+    const set = CACHE[CURRENT_ID].sets[ANIM.mode];
+    if (set) {
+      ANIM.acc += dt;
+      const interval = 1 / ANIM_FPS[ANIM.mode];
+      if (ANIM.acc >= interval) {
+        ANIM.acc %= interval;
+        ANIM.idx = (ANIM.idx + 1) % set.length;
+        COLUMNS = set[ANIM.idx].cols; SHADED32 = set[ANIM.idx].shaded32;
+      }
+    }
+  }
+  if (!ST.dragging) {
+    if (ST.targetYaw !== null) {
+      const diff = ST.targetYaw - ST.yaw;
+      ST.yaw += diff * Math.min(1, dt * 7);
+      if (Math.abs(diff) < 0.2) { ST.yaw = ST.targetYaw; ST.targetYaw = null; }
+    } else {
+      ST.idle += dt;
+      if (ST.spin && ST.idle > 1.2 && CURRENT_ID) ST.yaw += 16 * dt;
+    }
+  }
+  draw(ST.yaw, ST.tilt);
+  angleEl.textContent = Math.round(((ST.yaw % 360) + 360) % 360) + '°';
+  requestAnimationFrame(frame);
+}
+draw(ST.yaw, ST.tilt);
+requestAnimationFrame(frame);
+selectSpecimen('orc', { autoWalk: true });
+/* テスト用フック */
+window.SHELF_API = { selectSpecimen, buildFrameSet, CACHE, SPECIMENS,
+  getState: () => ({ current: CURRENT_ID, loading, animMode: ANIM.mode, reveal: REVEAL }) };
+</script>
+</body>
+</html>
